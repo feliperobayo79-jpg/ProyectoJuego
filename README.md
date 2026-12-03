@@ -85,7 +85,7 @@ Este proyecto se distribuye bajo la licencia MIT. Consulta el archivo [LICENSE](
 ## Créditos
 
 - Código de terceros: ninguno.
-- Librerías: biblioteca estándar de Python y 
+- Librerías: biblioteca estándar de Python, pygame, os, math y ramdom
 - Diagramas: elaborados por el equipo en RAPTOR.
 - Herramientas de IA: ChatGPT y Claude apoyaron la organización, comprensión de conceptos y documentación. El equipo revisó y adaptó el contenido al proyecto.
 
