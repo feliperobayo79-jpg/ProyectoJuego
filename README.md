@@ -59,6 +59,34 @@ En algunos equipos con Windows, puede ser necesario usar `py juego.py`.
 
 También se puede escribir el nombre completo de la acción. El mapa usa `#` para bloques, `H` para escaleras, `D` para puertas, `^` para trampas, `C` para monedas y `G` para la meta.
 
+# Fase 2: Trazabilidad de funciones
+
+Tabla que une cada función del código con el diagrama que la explica:
+**DF1_partida**, **DF2_validacion** y **DF3_fin**.
+
+| Función | Archivo | Recibe | Devuelve | Diagrama |
+|---|---|---|---|---|
+| `validar_modo(texto)` | game_logic.py | `'1'` o `'2'` del menú | `(bool, modo o mensaje de error)` | DF1 |
+| `crear_estado(modo, nick_j1, nick_j2, nivel)` | game_logic.py | modo, nicks, nivel | dict `estado` | DF1 |
+| `Servidor.jugar(obtener_acciones_j1, al_actualizar)` | server.py | dos funciones opcionales | resultado (`'victoria'`, `'derrota_vidas'`, `'derrota_tiempo'`) o `None` | DF1 |
+| `procesar_tick(estado, acciones)` | game_logic.py | estado, acciones de J1 y J2 | estado actualizado | DF1 |
+| `aplicar_accion(estado, jugador, texto)` | game_logic.py | estado, nº de jugador, acción | nada (modifica el estado) | DF1 |
+| `aplicar_fisica(estado, jugador)` | game_logic.py | estado, nº de jugador | nada (modifica el estado: salto y gravedad) | DF1 |
+| `recibir_partida(archivo, partida)` | client.py | archivo del socket, `Partida` | nada (muestra los estados hasta el fin) | DF1 |
+| `teclado(conexion, partida)` | client.py | socket, `Partida` | nada (envía las acciones del J2) | DF1 |
+| `validar_codigo(recibido, esperado)` | server.py | código escrito, código real | `(bool, mensaje)` | DF2 |
+| `validar_nick(nick, nick_otro)` | server.py | nick, nick del otro jugador | `(bool, mensaje)` | DF2 |
+| `Servidor.esperar_jugador_2()` | server.py | nada | `True` si el J2 quedó registrado, si no `False` | DF2 |
+| `unirse(conexion, archivo)` | client.py | socket, archivo | `bool` (`True` si entró a la sala) | DF2 |
+| `validar_accion(estado, jugador, texto)` | game_logic.py | estado, nº de jugador, acción | `(bool, mensaje)` | DF2 |
+| `es_libre(estado, col, fila)` | game_logic.py | estado, columna, fila | `bool` (si la casilla se puede ocupar) | DF2 |
+| `hay_apoyo(estado, col, fila)` | game_logic.py | estado, columna, fila | `bool` (si hay algo debajo para pisar) | DF2 |
+| `perder_vida(estado, jugador, motivo)` | game_logic.py | estado, nº de jugador, motivo | nada (resta una vida y vuelve al inicio) | DF3 |
+| `decidir_resultado(estado)` | game_logic.py | estado | `'victoria'`, `'derrota_vidas'`, `'derrota_tiempo'` o `'continua'` | DF3 |
+| `describir_resultado(resultado, estado)` | game_logic.py | resultado, estado | texto del resultado (str) | DF3 |
+| `preguntar_reinicio()` | juego.py | `1` o `2` por consola | `'1'` (jugar de nuevo) o `'2'` (menú) | DF3 |
+| `Servidor.cerrar()` | server.py | nada | nada | DF3 |
+
 ## Archivos principales
 
 - `juego.py`: menú, entrada de nicknames, controles y presentación del mapa y marcador.
