@@ -87,6 +87,10 @@ Tabla que une cada función del código con el diagrama que la explica:
 | `preguntar_reinicio()` | juego.py | `1` o `2` por consola | `'1'` (jugar de nuevo) o `'2'` (menú) | DF3 |
 | `Servidor.cerrar()` | server.py | nada | nada | DF3 |
 
+# Fase 5
+
+Los códigos actualizados de la Fase 5 (ventana gráfica con pygame, 3 niveles, palancas, jefe final y juego en red LAN con `server.py` y `client.py`) están en la carpeta [`Fase 5/`](Fase%205/). Su README explica cómo ejecutarlos, los controles y la tabla de trazabilidad de funciones.
+
 ## Archivos principales
 
 - `juego.py`: menú, entrada de nicknames, controles y presentación del mapa y marcador.
