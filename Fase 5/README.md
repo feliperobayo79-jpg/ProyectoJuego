@@ -117,12 +117,15 @@ Tabla que une cada función del código con el diagrama que la explica:
 | `Servidor.jugar(obtener_acciones_j1, al_actualizar)` | server.py | dos funciones opcionales | resultado (`'victoria'`, `'derrota_vidas'`, `'derrota_tiempo'`) o `None` | DF1 |
 | `recibir_partida(archivo, partida)` | client.py | archivo del socket, `Partida` | nada (muestra los estados hasta el fin) | DF1 |
 | `teclado(conexion, partida)` | client.py | socket, `Partida` | nada (envía las acciones del J2) | DF1 |
+| `SesionHost.iniciar()` | red_grafica.py | nada | nada (abre la sala y espera al J2 en un hilo) | DF1 |
+| `SesionCliente.poner_acciones(acciones)` | red_grafica.py | teclas del J2 | nada (las envía al servidor solo si cambian) | DF1 |
 | `acciones_de_jugador(estado, jugador, activas)` | juego_grafico.py | estado, nº de jugador, teclas pulsadas | lista de acciones | DF1 |
 | `generar_codigo()` | server.py | nada | código de sala de 4 caracteres | DF2 |
 | `validar_codigo(recibido, esperado)` | server.py | código escrito, código real | `(bool, mensaje)` | DF2 |
 | `validar_nick(nick, nick_otro)` | server.py | nick, nick del otro jugador | `(bool, mensaje)` | DF2 |
 | `Servidor.esperar_jugador_2()` | server.py | nada | `True` si el J2 quedó registrado, si no `False` | DF2 |
 | `unirse(conexion, archivo)` | client.py | socket, archivo | `bool` (`True` si entró a la sala) | DF2 |
+| `ip_local()` | red_grafica.py | nada | IP de la computadora en la red local (str) | DF2 |
 | `leer_pasos(linea)` | client.py | texto escrito (ej. `d d dw`) | `(lista de pasos, mensaje de error)` | DF2 |
 | `validar_formato(texto)` | game_logic.py | acción escrita | `(bool, mensaje)` | DF2 |
 | `validar_accion(estado, jugador, texto)` | game_logic.py | estado, nº de jugador, acción | `(bool, mensaje)` | DF2 |
@@ -142,6 +145,7 @@ Tabla que une cada función del código con el diagrama que la explica:
 - `game_logic.py`: estado del juego, niveles, validación de acciones, jefe final y procesamiento de cada tick (sin `input()`, `print()` ni pygame).
 - `server.py`: servidor (Jugador 1): crea la sala, valida código y nickname, corre la partida y envía el estado al cliente.
 - `client.py`: cliente (Jugador 2): se une a la sala, envía sus acciones y muestra el estado.
+- `red_grafica.py`: une la ventana de pygame con `server.py` y `client.py`; la red corre en hilos para que la ventana no se congele.
 - `juego.py`: versión en consola (menú, partida paso a paso, 3 niveles y jefe); `client.py` reutiliza sus funciones de pantalla.
 
 ## Historial de cambios
