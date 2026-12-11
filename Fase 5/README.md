@@ -38,7 +38,7 @@ Juego de plataformas en tiempo real con modo solitario, cooperativo en el mismo 
 
 - Python 3.10 o superior.
 - pygame (solo para la ventana gráfica): `pip install pygame`
-- La carpeta `assets` (imágenes) junto a `juego_grafico.py`.
+- La carpeta `assets` (imágenes), que ya viene incluida junto a `juego_grafico.py`.
 - Para jugar en red: las dos computadoras en la misma red local y el puerto **5000** permitido en el firewall.
 
 ## Instalación y ejecución
@@ -146,6 +146,7 @@ Tabla que une cada función del código con el diagrama que la explica:
 - `server.py`: servidor (Jugador 1): crea la sala, valida código y nickname, corre la partida y envía el estado al cliente.
 - `client.py`: cliente (Jugador 2): se une a la sala, envía sus acciones y muestra el estado.
 - `red_grafica.py`: une la ventana de pygame con `server.py` y `client.py`; la red corre en hilos para que la ventana no se congele.
+- `assets/`: imágenes del juego (bloques, monedas, trampas, meta, personaje y fondos).
 - `juego.py`: versión en consola (menú, partida paso a paso, 3 niveles y jefe); `client.py` reutiliza sus funciones de pantalla.
 
 ## Historial de cambios
@@ -164,5 +165,6 @@ Este proyecto se distribuye bajo la licencia MIT. Consulta el archivo LICENSE de
 
 - Código de terceros: ninguno.
 - Librerías: biblioteca estándar de Python (socket, threading, json, secrets, time, os, math, random, queue, colorsys) y pygame.
+- Recursos visuales: bloques, monedas, trampas, meta y personaje del paquete *Sokoban* de Kenney (www.kenney.nl), licencia CC0 (ver `assets/Kenney_License.txt`).
 - Diagramas: elaborados por el equipo en RAPTOR.
 - Herramientas de IA: ChatGPT y Claude apoyaron la organización, comprensión de conceptos y documentación. El equipo revisó y adaptó el contenido al proyecto.
