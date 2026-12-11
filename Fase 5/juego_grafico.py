@@ -1,26 +1,17 @@
 # juego_grafico.py · Juego con pygame · The Last Platform (equipo ROR)
-# Es el FRONT del juego: dibuja y lee el teclado. El BACK son game_logic.py (reglas),
-# server.py (sala en red) y client.py (mensajes de red). Modos del menú:
-#   1 Solitario  2 Cooperativo en el mismo teclado  3 Crear sala en red  4 Unirse a una sala
-# En red, esta ventana usa la clase Servidor de server.py (quien crea la sala es el J1)
-# o las funciones enviar/recibir de client.py (quien se une es el J2).
-# NO tiene reglas propias: todo
+# Es el front del juego: dibuja y lee el teclado. NO tiene reglas propias: todo
 # lo que pasa (movimiento, gravedad, trampas, puertas, palancas, rejas, monedas,
 # jefe, tiempo, cambio de nivel y resultado) lo decide game_logic.py. Se ejecuta con:  python juego_grafico.py
 # Instalar:  pip install pygame
 # Necesita la carpeta "assets" junto a este archivo (viene en assets.zip).
 
 import colorsys
-import json
 import math
 import os
-import queue
 import random
-import socket
-import threading
-
 import pygame
 
+import red_grafica
 from game_logic import (
     NIVEL_FINAL,
     NIVELES,
@@ -37,9 +28,6 @@ from game_logic import (
     total_monedas,
     validar_modo,
 )
-from server import Servidor
-from client import PORT, enviar
-from client import recibir as recibir_mensaje
 
 # ------------------------- CONFIGURACIÓN
 ANCHO, ALTO = 960, 700
@@ -799,33 +787,11 @@ def dibujar_hud(pantalla, fuentes, ctx):
             corazon(pantalla, x_izq + 13 + k * 30, 51, 11, relleno)
 
 
-def dibujar_ayuda(pantalla, fuentes, estado, red=None):
+def dibujar_ayuda(pantalla, fuentes, estado, en_red=False):
     y0 = ALTO - ALTO_AYUDA
     panel(pantalla, (0, y0, ANCHO, ALTO_AYUDA), (8, 10, 22, 205), 0)
     pygame.draw.line(pantalla, (60, 66, 96), (0, y0), (ANCHO, y0), 2)
-    if red is not None:
-        numero = red["numero"]
-        texto_centrado(
-            pantalla,
-            fuentes["p"],
-            "EN RED · juegas como J"
-            + str(numero)
-            + " ("
-            + estado["jugadores"][clave(numero)]["nick"]
-            + ")        ESC = salir de la sala",
-            ANCHO // 2,
-            y0 + 15,
-            COLOR_JUGADOR[numero],
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["p"],
-            "FLECHAS o A D W S: mover/saltar/escalera   M o E: puerta/palanca   X o N: atacar",
-            ANCHO // 2,
-            y0 + 38,
-            COLOR_TEXTO,
-        )
-    elif estado["modo"] == "cooperativo":
+    if estado["modo"] == "cooperativo" and not en_red:
         texto_centrado(
             pantalla,
             fuentes["p"],
@@ -866,40 +832,40 @@ def dibujar_menu(pantalla, fuentes, ctx):
     dibujar_fondo(pantalla, FONDO_MENU, True, ctx["t"], True)
     panel(pantalla, (0, 0, ANCHO, ALTO), (0, 0, 0, 70), 0)
     texto_centrado(
-        pantalla, fuentes["t"], "THE LAST PLATFORM", ANCHO // 2, 140, COLOR_TEXTO, True
+        pantalla, fuentes["t"], "THE LAST PLATFORM", ANCHO // 2, 170, COLOR_TEXTO, True
     )
     texto_centrado(
         pantalla,
         fuentes["m"],
         "cooperativo de plataformas  ·  3 niveles y un jefe final",
         ANCHO // 2,
-        192,
+        225,
         COLOR_SUAVE,
         True,
     )
     opciones = [
         ("1", "Solitario", COLOR_JUGADOR[1]),
-        ("2", "Cooperativo (mismo teclado)", COLOR_JUGADOR[2]),
-        ("3", "Crear sala en red", COLOR_OK),
-        ("4", "Unirse a una sala", COLOR_OK),
+        ("2", "Cooperativo local", COLOR_JUGADOR[2]),
+        ("3", "Crear sala LAN", COLOR_OK),
+        ("4", "Unirse a sala LAN", COLOR_OK),
         ("5", "Salir", COLOR_SUAVE),
     ]
     for k, (tecla, nombre, color) in enumerate(opciones):
-        cy = 260 + k * 64
-        panel(pantalla, (ANCHO // 2 - 250, cy - 25, 500, 50), (10, 12, 26, 190))
+        cy = 300 + k * 64
+        panel(pantalla, (ANCHO // 2 - 230, cy - 27, 460, 54), (10, 12, 26, 190))
         pygame.draw.rect(
-            pantalla, color, (ANCHO // 2 - 250, cy - 25, 500, 50), 2, border_radius=14
+            pantalla, color, (ANCHO // 2 - 230, cy - 27, 460, 54), 2, border_radius=14
         )
         texto_centrado(
             pantalla, fuentes["m"], tecla + "   " + nombre, ANCHO // 2, cy, color
         )
-    if ctx["aviso_menu"]:
+    if ctx["aviso"]:
         texto_centrado(
             pantalla,
             fuentes["p"],
-            ctx["aviso_menu"],
+            ctx["aviso"],
             ANCHO // 2,
-            ALTO - 62,
+            ALTO - 70,
             COLOR_ERROR,
             True,
         )
@@ -908,15 +874,17 @@ def dibujar_menu(pantalla, fuentes, ctx):
     )
 
 
-def dibujar_nick(pantalla, fuentes, ctx):
+def dibujar_nick(
+    pantalla, fuentes, ctx, titulo=None, subtitulo="de 1 a 12 caracteres", color=None
+):
     dibujar_fondo(pantalla, FONDO_MENU, True, ctx["t"], True)
     panel(pantalla, (0, 0, ANCHO, ALTO), (0, 0, 0, 120), 0)
     numero = ctx["jugador_nick"]
-    color = COLOR_JUGADOR[numero]
+    color = color or COLOR_JUGADOR[numero]
     texto_centrado(
         pantalla,
         fuentes["g"],
-        "Nickname del Jugador " + str(numero),
+        titulo or "Nickname del Jugador " + str(numero),
         ANCHO // 2,
         220,
         color,
@@ -925,7 +893,7 @@ def dibujar_nick(pantalla, fuentes, ctx):
     texto_centrado(
         pantalla,
         fuentes["p"],
-        "de 1 a 12 caracteres",
+        subtitulo,
         ANCHO // 2,
         262,
         COLOR_SUAVE,
@@ -953,6 +921,103 @@ def dibujar_nick(pantalla, fuentes, ctx):
     )
 
 
+def dibujar_entrada(pantalla, fuentes, ctx):
+    """Pide la IP del servidor o el código de la sala (Jugador 2 en LAN)."""
+    if ctx["campo"] == "ip":
+        titulo = "IP del servidor"
+        subtitulo = "La que muestra el Jugador 1 (vacio = esta misma computadora)"
+    else:
+        titulo = "Código de la sala"
+        subtitulo = "4 caracteres que muestra el Jugador 1"
+    dibujar_nick(pantalla, fuentes, ctx, titulo, subtitulo, COLOR_JUGADOR[2])
+
+
+def dibujar_espera(pantalla, fuentes, ctx):
+    dibujar_fondo(pantalla, FONDO_MENU, True, ctx["t"], True)
+    panel(pantalla, (0, 0, ANCHO, ALTO), (0, 0, 0, 120), 0)
+    sesion = ctx["sesion"]
+    puntos = "." * (int(ctx["t"] * 2) % 4)
+    if ctx["red"] == "host":
+        texto_centrado(
+            pantalla,
+            fuentes["g"],
+            "Sala creada",
+            ANCHO // 2,
+            150,
+            COLOR_JUGADOR[1],
+            True,
+        )
+        texto_centrado(
+            pantalla,
+            fuentes["p"],
+            "Dile al Jugador 2 esta IP y este código",
+            ANCHO // 2,
+            200,
+            COLOR_SUAVE,
+            True,
+        )
+        caja = (ANCHO // 2 - 220, 250, 440, 110)
+        panel(pantalla, caja, (10, 12, 26, 210))
+        pygame.draw.rect(pantalla, COLOR_ORO, caja, 2, border_radius=14)
+        texto_centrado(
+            pantalla, fuentes["t"], sesion.codigo, ANCHO // 2, 305, COLOR_ORO
+        )
+        texto_centrado(
+            pantalla,
+            fuentes["m"],
+            "IP: " + sesion.ip,
+            ANCHO // 2,
+            410,
+            COLOR_TEXTO,
+            True,
+        )
+        texto_centrado(
+            pantalla,
+            fuentes["m"],
+            "Esperando al Jugador 2" + puntos,
+            ANCHO // 2,
+            480,
+            COLOR_SUAVE,
+            True,
+        )
+        texto_centrado(
+            pantalla,
+            fuentes["p"],
+            "Los dos deben estar en la misma red.  Puerto " + str(sesion.servidor.port),
+            ANCHO // 2,
+            530,
+            COLOR_SUAVE,
+            True,
+        )
+    else:
+        if sesion.fase == "conectando":
+            linea = "Conectando a " + sesion.ip + puntos
+        else:
+            linea = "Dentro de la sala de " + sesion.nick_j1
+        texto_centrado(
+            pantalla, fuentes["g"], linea, ANCHO // 2, 280, COLOR_JUGADOR[2], True
+        )
+        if sesion.fase != "conectando":
+            texto_centrado(
+                pantalla,
+                fuentes["m"],
+                "Esperando que empiece la partida" + puntos,
+                ANCHO // 2,
+                340,
+                COLOR_SUAVE,
+                True,
+            )
+    texto_centrado(
+        pantalla,
+        fuentes["p"],
+        "ESC = cancelar",
+        ANCHO // 2,
+        ALTO - 40,
+        COLOR_SUAVE,
+        True,
+    )
+
+
 def dibujar_juego(pantalla, fuentes, ctx):
     estado = ctx["estado"]
     dibujar_fondo(pantalla, fondo_del_nivel(estado["nivel"]), False, ctx["t"], False)
@@ -966,7 +1031,7 @@ def dibujar_juego(pantalla, fuentes, ctx):
     dibujar_popups(pantalla, fuentes, ctx)
     dibujar_hud(pantalla, fuentes, ctx)
     dibujar_barra_jefe(pantalla, fuentes, estado, ctx["t"])
-    dibujar_ayuda(pantalla, fuentes, estado, ctx["red"])
+    dibujar_ayuda(pantalla, fuentes, estado, ctx["sesion"] is not None)
     if ctx["banner"] > 0 and ctx["pantalla"] == "juego":
         alfa = int(220 * min(1.0, ctx["banner"]))
         capa = pygame.Surface((ANCHO, 120), pygame.SRCALPHA)
@@ -1010,12 +1075,11 @@ def dibujar_fin(pantalla, fuentes, ctx):
         pantalla, color, (ANCHO // 2 - 400, 190, 800, 300), 3, border_radius=22
     )
     titulo = "¡VICTORIA!" if gano else "DERROTA"
-    mensaje = describir_resultado(estado["resultado"], estado)
-    if ctx["aviso_red"]:
-        titulo, mensaje = "CONEXIÓN PERDIDA", ctx["aviso_red"]
     texto_centrado(pantalla, fuentes["t"], titulo, ANCHO // 2, 245, color, True)
     y = 305
-    for linea in lineas_ajustadas(fuentes["m"], mensaje, 720):
+    for linea in lineas_ajustadas(
+        fuentes["m"], describir_resultado(estado["resultado"], estado), 720
+    ):
         texto_centrado(pantalla, fuentes["m"], linea, ANCHO // 2, y, COLOR_TEXTO)
         y += 32
     monedas = sum(
@@ -1025,127 +1089,18 @@ def dibujar_fin(pantalla, fuentes, ctx):
     resumen += "     Nivel " + str(estado["nivel"]) + "/" + str(NIVEL_FINAL)
     resumen += "     Tiempo: " + mmss(estado["tiempo"])
     texto_centrado(pantalla, fuentes["m"], resumen, ANCHO // 2, y + 14, COLOR_ORO)
-    opciones = "1 = jugar de nuevo        2 = menu"
-    if ctx["red"] is not None or ctx["aviso_red"]:
-        opciones = "ENTER o ESC = volver al menu"
-    texto_centrado(pantalla, fuentes["m"], opciones, ANCHO // 2, 450, COLOR_TEXTO)
-
-
-def dibujar_pregunta(pantalla, fuentes, ctx):
-    """Pantalla para escribir la IP o el código de sala."""
-    dibujar_fondo(pantalla, FONDO_MENU, True, ctx["t"], True)
-    panel(pantalla, (0, 0, ANCHO, ALTO), (0, 0, 0, 120), 0)
-    pregunta = ctx["pregunta"]
-    texto_centrado(
-        pantalla, fuentes["g"], pregunta["titulo"], ANCHO // 2, 220, COLOR_OK, True
-    )
-    texto_centrado(
-        pantalla, fuentes["p"], pregunta["ayuda"], ANCHO // 2, 262, COLOR_SUAVE, True
-    )
-    panel(pantalla, (ANCHO // 2 - 220, 300, 440, 60), (10, 12, 26, 210))
-    pygame.draw.rect(
-        pantalla, COLOR_OK, (ANCHO // 2 - 220, 300, 440, 60), 2, border_radius=14
-    )
-    cursor = "_" if int(ctx["t"] * 2) % 2 == 0 else " "
-    texto_centrado(
-        pantalla, fuentes["g"], ctx["buffer"] + cursor, ANCHO // 2, 330, COLOR_TEXTO
-    )
-    for k, linea in enumerate(lineas_ajustadas(fuentes["m"], ctx["error"], 820)):
-        texto_centrado(
-            pantalla, fuentes["m"], linea, ANCHO // 2, 400 + k * 32, COLOR_ERROR, True
-        )
     texto_centrado(
         pantalla,
-        fuentes["p"],
-        "ENTER = aceptar     ESC = volver al menu",
+        fuentes["m"],
+        (
+            "2 = menu"
+            if ctx["sesion"] is not None
+            else "1 = jugar de nuevo        2 = menu"
+        ),
         ANCHO // 2,
-        ALTO - 40,
-        COLOR_SUAVE,
-        True,
+        450,
+        COLOR_TEXTO,
     )
-
-
-def dibujar_espera_red(pantalla, fuentes, ctx):
-    """Sala creada (esperando al J2) o conectándose a una sala."""
-    dibujar_fondo(pantalla, FONDO_MENU, True, ctx["t"], True)
-    panel(pantalla, (0, 0, ANCHO, ALTO), (0, 0, 0, 120), 0)
-    puntos = "." * (int(ctx["t"] * 2) % 4)
-    red = ctx["red"]
-    if ctx["pantalla"] == "sala":
-        texto_centrado(
-            pantalla, fuentes["g"], "SALA CREADA", ANCHO // 2, 150, COLOR_OK, True
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["m"],
-            "Código de la sala",
-            ANCHO // 2,
-            225,
-            COLOR_SUAVE,
-            True,
-        )
-        panel(pantalla, (ANCHO // 2 - 160, 255, 320, 90), (10, 12, 26, 220))
-        pygame.draw.rect(
-            pantalla, COLOR_ORO, (ANCHO // 2 - 160, 255, 320, 90), 3, border_radius=14
-        )
-        texto_centrado(
-            pantalla, fuentes["t"], red["codigo"], ANCHO // 2, 300, COLOR_ORO, True
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["m"],
-            "IP de esta computadora: " + red["ip"] + "  (puerto " + str(PORT) + ")",
-            ANCHO // 2,
-            385,
-            COLOR_TEXTO,
-            True,
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["p"],
-            'El otro jugador elige "Unirse a una sala" y escribe la IP y el código.',
-            ANCHO // 2,
-            425,
-            COLOR_SUAVE,
-            True,
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["m"],
-            ctx["aviso_sala"] or "Esperando al Jugador 2" + puntos,
-            ANCHO // 2,
-            490,
-            COLOR_JUGADOR[2],
-            True,
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["p"],
-            "ESC = cerrar la sala",
-            ANCHO // 2,
-            ALTO - 40,
-            COLOR_SUAVE,
-            True,
-        )
-    else:
-        texto_centrado(
-            pantalla,
-            fuentes["g"],
-            ctx["aviso_sala"] or "Conectando con " + red["ip"] + puntos,
-            ANCHO // 2,
-            300,
-            COLOR_OK,
-            True,
-        )
-        texto_centrado(
-            pantalla,
-            fuentes["p"],
-            "ESC = cancelar",
-            ANCHO // 2,
-            ALTO - 40,
-            COLOR_SUAVE,
-            True,
-        )
 
 
 def dibujar(pantalla, fuentes, ctx):
@@ -1153,10 +1108,10 @@ def dibujar(pantalla, fuentes, ctx):
         dibujar_menu(pantalla, fuentes, ctx)
     elif ctx["pantalla"] == "nick":
         dibujar_nick(pantalla, fuentes, ctx)
-    elif ctx["pantalla"] == "pregunta":
-        dibujar_pregunta(pantalla, fuentes, ctx)
-    elif ctx["pantalla"] in ("sala", "conectando"):
-        dibujar_espera_red(pantalla, fuentes, ctx)
+    elif ctx["pantalla"] == "entrada":
+        dibujar_entrada(pantalla, fuentes, ctx)
+    elif ctx["pantalla"] == "espera":
+        dibujar_espera(pantalla, fuentes, ctx)
     else:
         dibujar_juego(pantalla, fuentes, ctx)
         if ctx["pantalla"] == "fin":
@@ -1169,10 +1124,10 @@ def nickname_valido(nick, otro_nick):
     return len(nick) >= 1 and len(nick) <= 12 and nick != otro_nick
 
 
-def acciones_de_jugador(estado, jugador, activas, todas=False):
+def acciones_de_jugador(estado, jugador, activas, ambos=False):
     """Convierte las teclas pulsadas en acciones de game_logic para ese jugador.
-    En solitario (y en red, con todas=True) valen los dos juegos de teclas."""
-    if estado["modo"] == "solitario" or todas:
+    En solitario valen los dos juegos de teclas."""
+    if estado["modo"] == "solitario" or ambos:
         juegos = [CONTROLES[1], CONTROLES[2]]
     else:
         juegos = [CONTROLES[jugador]]
@@ -1227,12 +1182,93 @@ def reiniciar_visuales_nivel(ctx):
     ctx["banner"] = 2.0
 
 
+def volver_al_menu(ctx):
+    """Cierra la sala (si hay) y vuelve al menú."""
+    if ctx["sesion"] is not None:
+        ctx["sesion"].cerrar()
+        ctx["sesion"] = None
+    ctx["red"] = None
+    ctx["pantalla"] = "menu"
+
+
+def iniciar_host(ctx):
+    """Jugador 1: crea la sala y espera al Jugador 2."""
+    sesion = red_grafica.SesionHost(ctx["nick1"])
+    sesion.iniciar()
+    ctx["sesion"], ctx["mi_numero"], ctx["pantalla"] = sesion, 1, "espera"
+
+
+def iniciar_cliente(ctx):
+    """Jugador 2: se une a la sala con IP, código y nickname."""
+    sesion = red_grafica.SesionCliente(ctx["ip"], ctx["codigo"], ctx["nick2"])
+    sesion.iniciar()
+    ctx["sesion"], ctx["mi_numero"], ctx["pantalla"] = sesion, 2, "espera"
+
+
+def iniciar_partida_red(ctx):
+    """Los dos jugadores ya están: empieza la partida (el estado lo manda la red)."""
+    ctx["estado"] = ctx["sesion"].estado
+    ctx["vis"] = {}
+    ctx["popups"], ctx["flash"], ctx["acum"] = [], 0.0, 0.0
+    ctx["pendientes"] = set()
+    reiniciar_visuales_nivel(ctx)
+    ctx["pantalla"] = "juego"
+
+
+def actualizar_red(ctx):
+    """Mira cómo va la conexión: errores y comienzo de la partida."""
+    sesion = ctx["sesion"]
+    if sesion.fase == "error":
+        mensaje, campo, red = sesion.mensaje, sesion.campo, ctx["red"]
+        sesion.cerrar()
+        ctx["sesion"] = None
+        ctx["error"] = mensaje
+        if red == "cliente" and campo == "nick":
+            ctx["jugador_nick"], ctx["buffer"], ctx["pantalla"] = (
+                2,
+                ctx["nick2"] or "",
+                "nick",
+            )
+        elif red == "cliente" and campo in ("ip", "codigo"):
+            ctx["campo"], ctx["buffer"], ctx["pantalla"] = campo, ctx[campo], "entrada"
+        else:
+            ctx["red"], ctx["aviso"], ctx["pantalla"] = None, mensaje, "menu"
+    elif (
+        sesion.fase == "jugando"
+        and sesion.estado is not None
+        and ctx["pantalla"] == "espera"
+    ):
+        iniciar_partida_red(ctx)
+
+
+def manejar_entrada(ctx, evento):
+    """Escribir la IP o el código de la sala."""
+    campo = ctx["campo"]
+    if evento.key == pygame.K_ESCAPE:
+        volver_al_menu(ctx)
+    elif evento.key == pygame.K_BACKSPACE:
+        ctx["buffer"] = ctx["buffer"][:-1]
+    elif evento.key == pygame.K_RETURN:
+        valor = ctx["buffer"].strip()
+        if campo == "ip":
+            ctx["ip"] = valor or "127.0.0.1"
+            ctx["campo"], ctx["buffer"], ctx["error"] = "codigo", ctx["codigo"], ""
+        elif len(valor) != 4:
+            ctx["error"] = "El código tiene 4 caracteres."
+        else:
+            ctx["codigo"] = valor.upper()
+            ctx["jugador_nick"], ctx["buffer"], ctx["error"] = 2, ctx["nick2"] or "", ""
+            ctx["pantalla"] = "nick"
+    elif evento.unicode != "" and evento.unicode.isprintable():
+        if len(ctx["buffer"]) < (15 if campo == "ip" else 4):
+            ctx["buffer"] = ctx["buffer"] + evento.unicode
+
+
 def manejar_nick(ctx, evento):
     numero = ctx["jugador_nick"]
-    otro = ctx["nick1"] if numero == 2 and ctx["red_modo"] is None else ""
+    otro = ctx["nick1"] if numero == 2 else ""
     if evento.key == pygame.K_ESCAPE:
-        cerrar_red(ctx)
-        ctx["pantalla"] = "menu"
+        volver_al_menu(ctx)
     elif evento.key == pygame.K_BACKSPACE:
         ctx["buffer"] = ctx["buffer"][:-1]
     elif evento.key == pygame.K_RETURN:
@@ -1240,20 +1276,20 @@ def manejar_nick(ctx, evento):
         if nickname_valido(nick, otro):
             ctx["error"] = ""
             ctx["buffer"] = ""
-            if ctx["red_modo"] == "anfitrion":
-                iniciar_anfitrion(ctx, nick)
-            elif ctx["red_modo"] == "cliente":
-                ctx["nick_red"] = nick
-                lanzar_union(ctx)
-            elif numero == 1:
+            if numero == 1:
                 ctx["nick1"] = nick
-                if ctx["modo"] == "cooperativo":
+                if ctx["red"] == "host":
+                    iniciar_host(ctx)
+                elif ctx["modo"] == "cooperativo":
                     ctx["jugador_nick"] = 2
                 else:
                     iniciar_partida(ctx)
             else:
                 ctx["nick2"] = nick
-                iniciar_partida(ctx)
+                if ctx["red"] == "cliente":
+                    iniciar_cliente(ctx)
+                else:
+                    iniciar_partida(ctx)
         elif nick == otro and otro != "":
             ctx["error"] = "El nickname debe ser distinto al del Jugador 1."
         else:
@@ -1270,350 +1306,42 @@ def manejar_tecla(ctx, evento):
     """Devuelve False si hay que cerrar el programa."""
     tecla = evento.unicode
     if ctx["pantalla"] == "menu":
-        ctx["aviso_menu"] = ""
-        if tecla in ("1", "2", "3"):
-            _, ctx["modo"] = validar_modo("2" if tecla == "3" else tecla)
-            ctx["red_modo"] = "anfitrion" if tecla == "3" else None
+        if tecla in ("1", "2", "3", "4"):
+            ctx["aviso"], ctx["red"] = "", None
             ctx["nick1"], ctx["nick2"] = "", None
             ctx["jugador_nick"], ctx["buffer"], ctx["error"] = 1, "", ""
-            ctx["pantalla"] = "nick"
-        elif tecla == "4":
-            ctx["red_modo"] = "cliente"
-            ctx["red"] = {
-                "tipo": "cliente",
-                "numero": 2,
-                "ip": "",
-                "conexion": None,
-                "archivo": None,
-                "cola": queue.Queue(),
-            }
-            ctx["nick_red"] = None
-            preguntar(ctx, "ip", "")
+            if tecla in ("1", "2"):
+                _, ctx["modo"] = validar_modo(tecla)
+                ctx["pantalla"] = "nick"
+            elif tecla == "3":  # crear sala LAN (Jugador 1 / servidor)
+                ctx["modo"], ctx["red"], ctx["pantalla"] = "cooperativo", "host", "nick"
+            else:  # unirse a una sala LAN (Jugador 2 / cliente)
+                ctx["modo"], ctx["red"] = "cooperativo", "cliente"
+                ctx["campo"], ctx["buffer"], ctx["pantalla"] = (
+                    "ip",
+                    ctx["ip"],
+                    "entrada",
+                )
         elif tecla == "5" or evento.key == pygame.K_ESCAPE:
             return False
     elif ctx["pantalla"] == "nick":
         manejar_nick(ctx, evento)
-    elif ctx["pantalla"] == "pregunta":
-        manejar_pregunta(ctx, evento)
-    elif ctx["pantalla"] in ("sala", "conectando"):
+    elif ctx["pantalla"] == "entrada":
+        manejar_entrada(ctx, evento)
+    elif ctx["pantalla"] == "espera":
         if evento.key == pygame.K_ESCAPE:
-            cerrar_red(ctx)
-            ctx["pantalla"] = "menu"
+            volver_al_menu(ctx)
     elif ctx["pantalla"] == "juego":
         if evento.key == pygame.K_ESCAPE:
-            cerrar_red(ctx)
-            ctx["pantalla"] = "menu"
+            volver_al_menu(ctx)
         elif evento.key in TECLAS_JUEGO:
             ctx["pendientes"].add(evento.key)  # para no perder toques muy cortos
     elif ctx["pantalla"] == "fin":
-        if ctx["red"] is not None or ctx["aviso_red"]:
-            if evento.key in (pygame.K_RETURN, pygame.K_ESCAPE) or tecla in ("1", "2"):
-                cerrar_red(ctx)
-                ctx["aviso_red"] = ""
-                ctx["pantalla"] = "menu"
-        elif tecla == "1":
+        if tecla == "1" and ctx["sesion"] is None:
             iniciar_partida(ctx)
         elif tecla == "2" or evento.key == pygame.K_ESCAPE:
-            ctx["pantalla"] = "menu"
+            volver_al_menu(ctx)
     return True
-
-
-# ------------------------- RED (usa server.py y client.py; aquí solo pantallas y hilos)
-def ip_local():
-    """IP de esta computadora en la red local (para decírsela al otro jugador)."""
-    prueba = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        prueba.connect(
-            ("10.255.255.255", 1)
-        )  # no envía nada: solo elige la tarjeta de red
-        return prueba.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        prueba.close()
-
-
-def copia(estado):
-    """Copia independiente del estado (el hilo del servidor lo sigue cambiando)."""
-    return json.loads(json.dumps(estado))
-
-
-def preguntar(ctx, que, error):
-    """Abre la pantalla para escribir la IP ('ip') o el código de sala ('codigo')."""
-    if que == "ip":
-        ctx["pregunta"] = {
-            "que": "ip",
-            "titulo": "IP del servidor",
-            "ayuda": "la que muestra la pantalla de quien creó la sala"
-            " (Enter vacío = esta computadora)",
-            "maximo": 39,
-        }
-    else:
-        ctx["pregunta"] = {
-            "que": "codigo",
-            "titulo": "Código de la sala",
-            "ayuda": "4 caracteres",
-            "maximo": 4,
-        }
-    ctx["buffer"], ctx["error"] = "", error
-    ctx["pantalla"] = "pregunta"
-
-
-def manejar_pregunta(ctx, evento):
-    pregunta = ctx["pregunta"]
-    if evento.key == pygame.K_ESCAPE:
-        cerrar_red(ctx)
-        ctx["pantalla"] = "menu"
-    elif evento.key == pygame.K_BACKSPACE:
-        ctx["buffer"] = ctx["buffer"][:-1]
-    elif evento.key == pygame.K_RETURN:
-        texto_escrito = ctx["buffer"].strip()
-        if pregunta["que"] == "ip":
-            ctx["red"]["ip"] = texto_escrito or "127.0.0.1"
-            preguntar(ctx, "codigo", "")
-        elif len(texto_escrito) != 4:
-            ctx["error"] = "El código tiene 4 caracteres."
-        else:
-            ctx["codigo_red"] = texto_escrito.upper()
-            if ctx["nick_red"] is None:
-                ctx["jugador_nick"], ctx["buffer"], ctx["error"] = 2, "", ""
-                ctx["pantalla"] = "nick"
-            else:
-                lanzar_union(ctx)  # se reintenta con el nick que ya tenía
-    elif (
-        evento.unicode != ""
-        and evento.unicode.isprintable()
-        and len(ctx["buffer"]) < pregunta["maximo"]
-    ):
-        ctx["buffer"] = ctx["buffer"] + evento.unicode
-
-
-def iniciar_anfitrion(ctx, nick):
-    """Crea la sala con la clase Servidor de server.py y la deja esperando en un hilo."""
-    servidor = Servidor(nick)
-    try:
-        codigo = servidor.abrir()
-    except OSError:
-        ctx["red_modo"] = None
-        ctx["aviso_menu"] = (
-            "No se pudo crear la sala: el puerto " + str(PORT) + " está ocupado."
-        )
-        ctx["pantalla"] = "menu"
-        return
-    ctx["red"] = {
-        "tipo": "anfitrion",
-        "numero": 1,
-        "servidor": servidor,
-        "codigo": codigo,
-        "ip": ip_local(),
-        "cola": queue.Queue(),
-    }
-    ctx["nick1"], ctx["estado"], ctx["aviso_sala"] = nick, None, ""
-    ctx["pantalla"] = "sala"
-    threading.Thread(target=hilo_anfitrion, args=(ctx["red"],), daemon=True).start()
-
-
-def hilo_anfitrion(red):
-    """Hilo del J1: espera al J2 y corre la partida con Servidor.jugar().
-    Cada tick deja una copia del estado en la cola para que la ventana la dibuje."""
-    servidor, cola = red["servidor"], red["cola"]
-    try:
-        if not servidor.esperar_jugador_2():
-            return
-        cola.put(("unido", servidor.nick_j2))
-        resultado = servidor.jugar(
-            al_actualizar=lambda estado: cola.put(("estado", copia(estado)))
-        )
-    except (OSError, ValueError):
-        resultado = None
-    if resultado is None and not servidor.detener.is_set():
-        cola.put(("desconexion", "El Jugador 2 se desconectó."))
-
-
-def lanzar_union(ctx):
-    """Intenta entrar a la sala (en un hilo, para que la ventana no se congele)."""
-    ctx["aviso_sala"] = ""
-    ctx["pantalla"] = "conectando"
-    threading.Thread(
-        target=hilo_cliente,
-        args=(ctx["red"], ctx["codigo_red"], ctx["nick_red"]),
-        daemon=True,
-    ).start()
-
-
-def hilo_cliente(red, codigo, nick):
-    """Hilo del J2: se conecta, manda código y nick (protocolo de client.py/server.py)
-    y después deja en la cola cada mensaje que llega del servidor."""
-    cola = red["cola"]
-    if red["conexion"] is None:
-        try:
-            conexion = socket.create_connection((red["ip"], PORT), timeout=5)
-            conexion.settimeout(None)
-        except OSError:
-            cola.put(
-                (
-                    "error_ip",
-                    "No se pudo conectar a "
-                    + red["ip"]
-                    + ":"
-                    + str(PORT)
-                    + ". Revisa la IP y que la sala esté creada.",
-                )
-            )
-            return
-        red["conexion"] = conexion
-        red["archivo"] = conexion.makefile("r", encoding="utf-8", newline="\n")
-    if not enviar(red["conexion"], {"tipo": "unirse", "codigo": codigo, "nick": nick}):
-        cola.put(("error_ip", "Se perdió la conexión con el servidor."))
-        return
-    while True:
-        mensaje = recibir_mensaje(red["archivo"])
-        if mensaje is None:
-            cola.put(
-                (
-                    "error_ip",
-                    "El servidor cerró la conexión (código incorrecto"
-                    " demasiadas veces o la sala se cerró).",
-                )
-            )
-            return
-        if mensaje.get("tipo") == "ok":
-            cola.put(("ok", mensaje))
-            break
-        if mensaje.get("tipo") == "error":
-            campo = "nick" if mensaje.get("campo") == "nick" else "codigo"
-            cola.put(
-                ("error_" + campo, str(mensaje.get("mensaje", "Error al unirse.")))
-            )
-            return
-    while True:
-        mensaje = recibir_mensaje(red["archivo"])
-        if mensaje is None:
-            cola.put(("desconexion", "Se perdió la conexión con el servidor."))
-            return
-        cola.put(("mensaje", mensaje))
-
-
-def cerrar_conexion_cliente(red):
-    """Corta la conexión del J2. Primero shutdown (despierta al hilo que está leyendo)
-    y después se cierran el archivo y el socket."""
-    if red["conexion"] is not None:
-        try:
-            red["conexion"].shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
-    for recurso in (red["archivo"], red["conexion"]):
-        if recurso is not None:
-            try:
-                recurso.close()
-            except OSError:
-                pass
-    red["conexion"], red["archivo"] = None, None
-
-
-def cerrar_red(ctx):
-    """Sale de la sala (si había una) y deja la ventana lista para el modo local."""
-    red = ctx["red"]
-    ctx["red"], ctx["red_modo"] = None, None
-    if red is None:
-        return
-    if red["tipo"] == "anfitrion":
-        servidor = red["servidor"]
-        if servidor.conexion is not None:
-            try:
-                servidor.conexion.shutdown(socket.SHUT_RDWR)  # avisa al J2 al instante
-            except OSError:
-                pass
-        servidor.cerrar()
-    else:
-        if red["conexion"] is not None:
-            enviar(red["conexion"], {"tipo": "salir"})
-        cerrar_conexion_cliente(red)
-
-
-def recibir_estado(ctx, estado):
-    """Pone en pantalla un estado que llegó por la red."""
-    if not isinstance(estado, dict) or "jugadores" not in estado:
-        return
-    nueva = ctx["estado"] is None or ctx["pantalla"] not in ("juego", "fin")
-    ctx["estado"] = estado
-    if nueva:
-        ctx["vis"], ctx["popups"], ctx["flash"] = {}, [], 0.0
-        ctx["acum"], ctx["pendientes"], ctx["aviso_red"] = 0.0, set(), ""
-        reiniciar_visuales_nivel(ctx)
-        ctx["pantalla"] = "juego"
-    else:
-        procesar_eventos(ctx)
-    if estado["resultado"] != "continua":
-        ctx["pantalla"] = "fin"
-
-
-def conexion_perdida(ctx, aviso):
-    """El otro jugador o el servidor se fue."""
-    if ctx["pantalla"] == "fin":
-        return  # la partida ya había terminado: es el cierre normal
-    if ctx["pantalla"] == "juego":
-        ctx["aviso_red"] = aviso
-        ctx["pantalla"] = "fin"
-        return
-    cerrar_red(ctx)
-    ctx["aviso_menu"] = aviso
-    ctx["pantalla"] = "menu"
-
-
-def procesar_red(ctx):
-    """Atiende lo que dejaron los hilos de red en la cola (se llama cada fotograma)."""
-    red = ctx["red"]
-    while red is not None and ctx["red"] is red:
-        try:
-            aviso = red["cola"].get_nowait()
-        except queue.Empty:
-            return
-        tipo = aviso[0]
-        if tipo == "estado":
-            recibir_estado(ctx, aviso[1])
-        elif tipo == "unido":
-            ctx["nick2"] = aviso[1]
-            ctx["aviso_sala"] = aviso[1] + " se unió. ¡Empieza la partida!"
-        elif tipo == "ok":
-            ctx["nick1"] = str(aviso[1].get("nick_j1", "Jugador 1"))
-            ctx["aviso_sala"] = "Te uniste a la sala de " + ctx["nick1"] + "."
-        elif tipo == "mensaje":
-            mensaje = aviso[1]
-            if mensaje.get("tipo") in ("inicio", "estado", "fin"):
-                recibir_estado(ctx, mensaje.get("estado"))
-                if mensaje.get("tipo") == "fin":
-                    ctx["pantalla"] = "fin"
-        elif tipo == "error_codigo":
-            preguntar(ctx, "codigo", aviso[1])
-        elif tipo == "error_nick":
-            ctx["jugador_nick"], ctx["buffer"], ctx["error"] = 2, "", aviso[1]
-            ctx["pantalla"] = "nick"
-        elif tipo == "error_ip":
-            cerrar_conexion_cliente(red)
-            ctx["nick_red"] = None
-            preguntar(ctx, "ip", aviso[1])
-        elif tipo == "desconexion":
-            conexion_perdida(ctx, aviso[1])
-
-
-def enviar_teclas_red(ctx, dt, pulsadas):
-    """En red, cada TICK manda las teclas pulsadas: el J1 a su Servidor y el J2 por la red.
-    La lógica la corre el servidor; aquí solo se dibuja el estado que llega."""
-    red = ctx["red"]
-    if ctx["pantalla"] != "juego" or ctx["estado"] is None:
-        return
-    ctx["acum"] += dt
-    if ctx["acum"] < TICK:
-        return
-    ctx["acum"] = min(ctx["acum"] - TICK, TICK)
-    activas = {tecla for tecla in TECLAS_JUEGO if pulsadas[tecla]} | ctx["pendientes"]
-    ctx["pendientes"] = set()
-    acciones = acciones_de_jugador(ctx["estado"], red["numero"], activas, todas=True)
-    if red["tipo"] == "anfitrion":
-        red["servidor"].poner_acciones_j1(acciones, duracion=TICK * 1.2)
-    elif not enviar(red["conexion"], {"tipo": "acciones", "acciones": acciones}):
-        conexion_perdida(ctx, "Se perdió la conexión con el servidor.")
 
 
 # ------------------------- ACTUALIZAR (cada fotograma)
@@ -1621,11 +1349,11 @@ def agregar_popup(ctx, cadena, x, y, color):
     ctx["popups"].append({"texto": cadena, "x": x, "y": y, "t": 0.0, "color": color})
 
 
-def procesar_eventos(ctx):
+def procesar_eventos(ctx, eventos):
     """Efectos visuales de lo que pasó en el último tick."""
     estado = ctx["estado"]
     tam, x0, y0 = medidas_de_dibujo(estado)
-    for evento in estado["eventos"]:
+    for evento in eventos:
         jugador = evento["jugador"]
         vx, vy = ctx["vis"][jugador]
         px = x0 + vx * tam + tam / 2
@@ -1666,8 +1394,23 @@ def procesar_eventos(ctx):
             return  # el resto de eventos eran del nivel anterior
 
 
+def avanzar_red(ctx, pulsadas):
+    """En LAN el estado lo manda el servidor: aquí solo se envían las teclas."""
+    sesion = ctx["sesion"]
+    ctx["estado"] = estado = sesion.estado
+    if estado["resultado"] == "continua":
+        activas = {tecla for tecla in TECLAS_JUEGO if pulsadas[tecla]} | ctx[
+            "pendientes"
+        ]
+        ctx["pendientes"] = set()
+        acciones = acciones_de_jugador(estado, ctx["mi_numero"], activas, True)
+        sesion.poner_acciones(acciones)
+    procesar_eventos(ctx, sesion.tomar_eventos())
+    if estado["resultado"] != "continua":
+        ctx["pantalla"] = "fin"
+
+
 def avanzar_local(ctx, dt, pulsadas):
-    """Modo local: esta misma ventana corre la lógica a ritmo fijo."""
     estado = ctx["estado"]
     if estado["resultado"] == "continua":
         ctx["acum"] += dt
@@ -1682,16 +1425,16 @@ def avanzar_local(ctx, dt, pulsadas):
                 for j in lista_de_jugadores(estado)
             }
             procesar_tick(estado, acciones)
-            procesar_eventos(ctx)
+            procesar_eventos(ctx, estado["eventos"])
         if estado["resultado"] != "continua":
             ctx["pantalla"] = "fin"
 
 
 def actualizar_juego(ctx, dt, pulsadas):
-    if ctx["red"] is None:
-        avanzar_local(ctx, dt, pulsadas)
+    if ctx["sesion"] is not None:
+        avanzar_red(ctx, pulsadas)
     else:
-        enviar_teclas_red(ctx, dt, pulsadas)
+        avanzar_local(ctx, dt, pulsadas)
     estado = ctx["estado"]
 
     # Movimiento suave: el dibujo "persigue" la casilla que dice la lógica
@@ -1757,14 +1500,14 @@ def main():
         "ataques": {},
         "banner": 0.0,
         "t": 0.0,
-        "red": None,  # None = local; si no, datos de la sala en red
-        "red_modo": None,  # None, "anfitrion" (crea la sala) o "cliente" (se une)
-        "pregunta": None,
-        "nick_red": None,
-        "codigo_red": None,
-        "aviso_menu": "",
-        "aviso_sala": "",
-        "aviso_red": "",
+        # LAN
+        "red": None,  # None | "host" | "cliente"
+        "sesion": None,
+        "mi_numero": 1,
+        "campo": "ip",
+        "ip": "127.0.0.1",
+        "codigo": "",
+        "aviso": "",
     }
 
     corriendo = True
@@ -1777,12 +1520,14 @@ def main():
             elif evento.type == pygame.KEYDOWN:
                 if not manejar_tecla(ctx, evento):
                     corriendo = False
-        procesar_red(ctx)
-        if ctx["pantalla"] in ("juego", "fin") and ctx["estado"] is not None:
+        if ctx["sesion"] is not None and ctx["pantalla"] in ("espera", "juego"):
+            actualizar_red(ctx)
+        if ctx["pantalla"] in ("juego", "fin"):
             actualizar_juego(ctx, dt, pygame.key.get_pressed())
         dibujar(pantalla, fuentes, ctx)
         pygame.display.flip()
-    cerrar_red(ctx)
+    if ctx["sesion"] is not None:
+        ctx["sesion"].cerrar()
     pygame.quit()
 
 

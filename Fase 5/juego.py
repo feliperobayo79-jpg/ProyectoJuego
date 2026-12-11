@@ -15,6 +15,7 @@ from game_logic import (
     medidas_del_mapa,
     normalizar_jugada,
     procesar_tick,
+    progreso_del_nivel,
     total_monedas,
     validar_accion,
     validar_modo,
@@ -30,8 +31,9 @@ ATAJOS = {
     "w": "saltar",
     "e": "subir",
     "s": "bajar",
-    "p": "abrir puerta",
-    "x": "esperar",
+    "p": "abrir puerta",  # también activa palancas
+    "x": "atacar",
+    "z": "esperar",
 }
 
 TEXTO_EVENTO = {
@@ -39,6 +41,13 @@ TEXTO_EVENTO = {
     "trampa": "cayó en una trampa y pierde una vida.",
     "vacio": "cayó al vacío y pierde una vida.",
     "puerta": "abrió una puerta.",
+    "palanca": "activó una palanca.",
+    "rejas": "¡abrió las rejas con la última palanca!",
+    "jefe": "tocó al jefe y pierde una vida.",
+    "ataque": "atacó.",
+    "golpe_jefe": "golpeó al jefe.",
+    "furia_jefe": "enfureció al jefe: ahora se mueve más rápido.",
+    "jefe_derrotado": "derrotó al jefe. ¡Vayan a la meta!",
 }
 
 
@@ -76,67 +85,61 @@ def pedir_nickname(numero, otro_nick=""):
 def mostrar_ayuda(estado):
     print()
     print("Cada paso escribes una acción (o su letra) y después se mueve el juego.")
-    print(
-        "  d avanzar | a retroceder | w saltar | e subir escalera | s bajar escalera"
-        " | p abrir puerta | x esperar"
-    )
-    print(
-        "Mapa: # bloque | H escalera | D puerta | ^ trampa (quita una vida) | C moneda"
-        " | G meta | 1 y 2 jugadores"
-    )
+    print("  d avanzar | a retroceder | w saltar | e subir escalera | s bajar escalera"
+          " | p abrir puerta o palanca | x atacar | z esperar")
+    print("Mapa: # bloque | H escalera | D puerta | ^ trampa (quita una vida) | C moneda"
+          " | L palanca (l activada) | R reja | B jefe | G meta | 1 y 2 jugadores")
+    print("Son 3 niveles de 300 s cada uno. En el nivel 3 hay un jefe: atácalo con x"
+          " (a 2 casillas o menos, mirando hacia él).")
     if estado["modo"] == "cooperativo":
-        print(
-            "Objetivo: que los DOS jugadores estén en la meta (G) antes de que se acabe el tiempo."
-        )
+        print("Objetivo: que los DOS jugadores estén en la meta (G) antes de que se acabe el tiempo.")
     else:
-        print(
-            "Objetivo: llegar a la meta (G) antes de que se acabe el tiempo y sin quedarte sin vidas."
-        )
+        print("Objetivo: llegar a la meta (G) antes de que se acabe el tiempo y sin quedarte sin vidas.")
+    print("Al final, derrota al jefe y llega a la meta para ganar.")
 
 
 def dibujar_mapa(estado):
     """Imprime el mapa tal como está ahora (puertas abiertas y monedas recogidas ya no aparecen)."""
     columnas, filas = medidas_del_mapa(estado)
     posiciones = {}
+    jefe = estado["jefe"]
+    if jefe is not None and not jefe["derrotado"]:
+        posiciones[(jefe["col"], jefe["fila"])] = "B"
     for jugador in lista_de_jugadores(estado):
         datos = estado["jugadores"][clave(jugador)]
         sitio = (datos["col"], datos["fila"])
-        posiciones[sitio] = (
-            "*" if sitio in posiciones else str(jugador)
-        )  # * = los dos en la misma casilla
+        posiciones[sitio] = "*" if sitio in posiciones else str(jugador)  # * = los dos en la misma casilla
     for fila in range(filas):
         linea = ""
         for col in range(columnas):
-            linea = linea + posiciones.get((col, fila), celda(estado, col, fila))
+            caracter = celda(estado, col, fila)
+            if caracter == "L" and [col, fila] in estado["palancas_activadas"]:
+                caracter = "l"  # palanca ya activada
+            linea = linea + posiciones.get((col, fila), caracter)
         print(linea)
 
 
 def mostrar_marcador(estado):
-    """Vidas, monedas y tiempo (RF-03)."""
+    """Nivel, vidas, monedas y tiempo (RF-03), más palancas y vida del jefe si hay."""
+    progreso = progreso_del_nivel(estado)
+    print(progreso["nombre"] + " (" + str(progreso["nivel"]) + "/" + str(progreso["niveles"]) + ")")
     for jugador in lista_de_jugadores(estado):
         datos = estado["jugadores"][clave(jugador)]
-        linea = (
-            "J"
-            + str(jugador)
-            + " "
-            + datos["nick"]
-            + " | Vidas: "
-            + str(datos["vidas"])
-            + " | Monedas: "
-            + str(datos["monedas"])
-        )
+        linea = ("J" + str(jugador) + " " + datos["nick"] + " | Vidas: " + str(datos["vidas"])
+                 + " | Monedas: " + str(datos["monedas"]))
         if datos["en_meta"]:
             linea = linea + " | EN LA META"
         print(linea)
-    print(
-        "Monedas del nivel: "
-        + str(len(estado["monedas_recogidas"]))
-        + "/"
-        + str(total_monedas(estado))
-        + " | Tiempo restante: "
-        + str(int(estado["tiempo"]))
-        + " s"
-    )
+    print("Monedas del nivel: " + str(len(estado["monedas_recogidas"])) + "/" + str(total_monedas(estado))
+          + " | Tiempo restante: " + str(int(estado["tiempo"])) + " s")
+    if progreso["total_palancas"] > 0:
+        print("Palancas: " + str(progreso["palancas"]) + "/" + str(progreso["total_palancas"])
+              + (" | Rejas abiertas" if progreso["rejas_abiertas"] else " | Rejas cerradas"))
+    if progreso["jefe_vida"] is not None:
+        extra = " (¡EN FURIA!)" if estado["jefe"]["furia"] else ""
+        if estado["jefe"]["derrotado"]:
+            extra = " (DERROTADO)"
+        print("Vida del jefe: " + str(progreso["jefe_vida"]) + "/" + str(progreso["jefe_vida_max"]) + extra)
 
 
 def mostrar_pantalla(estado):
@@ -147,6 +150,9 @@ def mostrar_pantalla(estado):
 def mostrar_eventos(estado):
     """Cuenta lo que pasó en el último paso (moneda, trampa, puerta...)."""
     for evento in estado["eventos"]:
+        if evento["tipo"] == "nivel":
+            print("¡Nivel completado! Empieza el nivel " + str(evento["nivel"]) + " (300 s, +1 vida).")
+            continue
         nick = estado["jugadores"][clave(evento["jugador"])]["nick"]
         print(nick + " " + TEXTO_EVENTO.get(evento["tipo"], evento["tipo"]))
 

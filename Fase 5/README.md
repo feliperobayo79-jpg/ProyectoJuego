@@ -138,11 +138,11 @@ Tabla que une cada función del código con el diagrama que la explica:
 
 ## Archivos principales
 
-- `juego_grafico.py`: ventana con pygame (front): menú, nicknames, dibujo del mapa, HUD y lectura del teclado; usa `server.py` y `client.py` para jugar en red.
+- `juego_grafico.py`: ventana con pygame (front): menú, nicknames, dibujo del mapa, HUD y lectura del teclado; para jugar en red usa el módulo `red_grafica.py`.
 - `game_logic.py`: estado del juego, niveles, validación de acciones, jefe final y procesamiento de cada tick (sin `input()`, `print()` ni pygame).
 - `server.py`: servidor (Jugador 1): crea la sala, valida código y nickname, corre la partida y envía el estado al cliente.
 - `client.py`: cliente (Jugador 2): se une a la sala, envía sus acciones y muestra el estado.
-- `juego.py`: versión en consola de la Fase 4; `client.py` reutiliza sus funciones de pantalla.
+- `juego.py`: versión en consola (menú, partida paso a paso, 3 niveles y jefe); `client.py` reutiliza sus funciones de pantalla.
 
 ## Historial de cambios
 
