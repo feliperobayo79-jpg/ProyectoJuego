@@ -106,7 +106,7 @@ El historial de cambios del proyecto se consulta en la pestaña **Commits** del 
 
 ## Video explicativo
 
-[Ver video (máx. 5 min)](https://drive.google.com/file/d/1qgUlqlTtJHvpn8pDlb-UNZKPgcLAwDBT/view)
+[Ver video (máx. 5 min)](https://drive.google.com/file/d/1BuPpQtFVeo8yTj6GvpO8FhGxJsraAjVa/view?usp=sharing)
 Reemplaza el enlace anterior por la URL del video cuando esté publicado.
 
 ## Licencia
